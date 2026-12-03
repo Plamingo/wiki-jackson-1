@@ -48,6 +48,7 @@ async function loadPosts() {
       if (!res.ok) throw new Error(`Notion 데이터 로드 실패(${res.status})`);
 
       const data = await res.json();
+      console.log('Notion 데이터 로드 성공:', data);
       state.posts = (data.results || []).map(mapNotionPageToPost);
     } catch (err) {
       console.error(err);
