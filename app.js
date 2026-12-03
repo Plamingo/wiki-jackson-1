@@ -27,7 +27,9 @@ function mapNotionPageToPost(page) {
     tags,
     summary,
     date,
-    content: `<p>${summary || '본문 블록 연동 전입니다.'}</p>`
+    content: '',
+    isNotion: true,
+    loaded: false
   };
 }
 
@@ -124,15 +126,111 @@ function renderPosts() {
   `).join('');
 }
 
-function openModal(postId) {
-  const post = state.posts.find((p) => p.id === postId);
+function escapeHtml(str = '') {
+  return str
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function richTextToHtml(richText = []) {
+  return richText.map((item) => {
+    let text = escapeHtml(item.plain_text || '');
+    const ann = item.annotations || {};
+    if (ann.code) text = `<code class="px-1.5 py-0.5 bg-neutral-100 text-neutral-800 rounded text-xs font-mono">${text}</code>`;
+    if (ann.bold) text = `<strong>${text}</strong>`;
+    if (ann.italic) text = `<em>${text}</em>`;
+    if (ann.strikethrough) text = `<s>${text}</s>`;
+    if (item.href) text = `<a href="${escapeHtml(item.href)}" target="_blank" rel="noopener noreferrer" class="underline text-blue-600">${text}</a>`;
+    return text;
+  }).join('');
+}
+
+function blocksToHtml(blocks = []) {
+  if (blocks.length === 0) {
+    return '<p class="text-neutral-400">작성된 본문내용이 없습니다.</p>';
+  }
+
+  return blocks.map((block) => {
+    const { type } = block;
+    const value = block[type];
+
+    switch (type) {
+      case 'paragraph': {
+        const html = richTextToHtml(value.rich_text); 
+        return html ? `<p>${html}</p>` : '<div class="h-2"></div>';
+      }
+      case 'heading_1':
+        return `<h3 class="text-lg font-bold text-neutral-900 pt-3">${richTextToHtml(value.rich_text)}</h3>`
+        ;
+      case 'heading_2':
+        return `<h4 class="text-base font-bold text-neutral-900 pt-2">${richTextToHtml(value.rich_text)}</h4>`
+        ;
+      case 'heading_3':
+        return `<h5 class="text-sm font-bold text-neutral-900 pt-1">${richTextToHtml(value.rich_text)}</h5>`
+        ;
+      case 'bulleted_list_item':
+        return `<li class="ml-5 list-disc">${richTextToHtml(value.rich_text)}</li>`;
+      case 'numbered_list_item':
+        return `<li class="ml-5 list-decimal">${richTextToHtml(value.rich_text)}</li>`;
+      case 'code': {
+        const codeText = escapeHtml(value.rich_text.map((t) => t.plain_text).join(''));
+        return `<pre class="p-4 bg-neutral-900 text-neutral-100 rounded-lg overflow-x-auto text-xs font-mono"><code>${codeText}</code></pre>`;
+      }
+      case 'quote':
+        return `<blockquote class="pl-4 border-l-2 border-neutral-300 text-neutral-600 italic">${richTextToHtml(value.rich_text)}</blockquote>`;
+      case 'callout':
+        return `<div class="p-4 bg-neutral-50 border border-neutral-200 rounded-lg">${richTextToHtml(value.rich_text)}
+        </div>`;
+      case 'divider': 
+        return '<hr class="border-neutral-200 my-4">'; 
+      case 'image': {
+        const src = value.type === 'external' ? value.external.url : value.file.url;
+        return `<img src="${escapeHtml(src)}" alt="" class="rounded-lg border border-neutral-200 max-w-full">`;
+      }
+      default:
+        return '';
+    }
+  }).join('');
+}
+
+
+async function openModal(postId) {
+  const post = state.posts.find((p) => p.id ===
+  postId);
   if (!post) return;
 
-  document.getElementById('modalCategory').textContent = post.category;
+  const modalBodyEl = document.getElementById('modalBody');
+  document.getElementById('modalCategory').textContent = post.category; 
   document.getElementById('modalTitle').textContent = post.title;
   document.getElementById('modalDate').textContent = post.date;
-  document.getElementById('modalBody').innerHTML = post.content;
   document.getElementById('postModal').classList.remove('hidden');
+
+  // Mock 데이터이거나 이미 본문을 불러온 경우 바로표시
+  if (!post.isNotion || post.loaded) {
+    modalBodyEl.innerHTML = post.content;
+    return;
+  }
+
+  modalBodyEl.innerHTML = '<p class="text-neutral-400">본문을 불러오는 중...</p>';
+
+  try {
+    const res = await
+    fetch(`${NOTION_PROXY_URL}/v1/blocks/${post.id}/ch
+    ildren?page_size=100`);
+    if (!res.ok) throw new Error(`본문 로드 실패
+    (${res.status})`);
+
+    const data = await res.json();
+    post.content = blocksToHtml(data.results);
+    post.loaded = true;
+    modalBodyEl.innerHTML = post.content;
+  } catch (err) {
+    console.error(err);
+    modalBodyEl.innerHTML = '<p class="text-red-500">본문을 불러오지 못했습니다.</p>';
+  }
 }
 
 // =========================================================================
