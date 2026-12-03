@@ -218,10 +218,8 @@ async function openModal(postId) {
 
   try {
     const res = await
-    fetch(`${NOTION_PROXY_URL}/v1/blocks/${post.id}/ch
-    ildren?page_size=100`);
-    if (!res.ok) throw new Error(`본문 로드 실패
-    (${res.status})`);
+    fetch(`${NOTION_PROXY_URL}/v1/blocks/${post.id}/children?page_size=100`);
+    if (!res.ok) throw new Error(`본문 로드 실패 (${res.status})`);
 
     const data = await res.json();
     post.content = blocksToHtml(data.results);
