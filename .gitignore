@@ -1,0 +1,6 @@
+# .temp 폴더 및 하위 내용 전체 제외
+.vscode/
+.temp/
+
+# agents.md 파일 제외
+agents.md
